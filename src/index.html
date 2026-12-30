@@ -75,15 +75,18 @@
     color:var(--pink);font-size:34px;cursor:pointer;padding:10px;display:none;
     text-shadow:0 2px 8px rgba(217,79,143,.35);line-height:1}
   .totop.show{display:block}
-  /* 详情弹窗：居中悬浮 */
+  /* 详情弹窗：悬浮。关键：容器顶部锚定（align-items:flex-start），
+     不要用 align-items:center 居中对齐——居中时弹窗变高会上下对称扩张，
+     顶部跟着往上跑。顶部位置在打开时算好并锁定（见 openDetail），
+     之后展开分类只向下变高，收起顶部同样不动。 */
   .mask{position:fixed;inset:0;z-index:70;
-    display:none;align-items:center;justify-content:center;padding:20px}
+    display:none;align-items:flex-start;justify-content:center;padding:0 20px}
   .mask::before{content:"";position:absolute;inset:0;background:rgba(61,44,51,.38);
     animation:maskfade .18s ease-out}
   @keyframes maskfade{from{opacity:0}to{opacity:1}}
   .mask.show{display:flex}
   .sheet{position:relative;background:var(--card);border-radius:22px;max-width:440px;width:100%;
-    max-height:82vh;overflow-y:auto;padding:20px;position:relative;box-shadow:0 18px 50px rgba(61,44,51,.25)}
+    max-height:82vh;overflow-y:auto;padding:20px;box-shadow:0 18px 50px rgba(61,44,51,.25)}
   .sheet h3{margin:0 30px 8px 0;font-size:17px;word-break:break-all}
   .sheet .close{position:absolute;top:12px;right:12px;border:none;background:transparent;
     font-size:18px;color:var(--muted);cursor:pointer;padding:6px}
@@ -97,7 +100,18 @@
   .noterow button{border:none;background:var(--pink);color:#fff;border-radius:999px;
     padding:8px 16px;font-size:14px;cursor:pointer}
   .catchips{display:flex;flex-wrap:wrap;gap:6px}
-  /* 确认框 */
+  /* 分类小标签：平时只占一小条，点开才展开选择区 */
+  .cattag{border:1px solid var(--pink);background:var(--pink-soft);color:var(--pink-deep);
+    border-radius:999px;padding:4px 14px;font-size:13px;cursor:pointer}
+  .catpanel{display:none;margin-top:8px}
+  .catpanel.open{display:block}
+  .newcatrow{display:flex;gap:8px;margin-top:8px}
+  .newcatrow input{flex:1;border:1px solid var(--border);border-radius:999px;
+    padding:7px 14px;font-size:14px;outline:none;color:var(--ink);background:#fff;min-width:0}
+  .newcatrow button{border:none;background:var(--pink);color:#fff;border-radius:999px;
+    padding:7px 16px;font-size:14px;cursor:pointer;flex:none}
+  /* 确认框：短框保持居中（详情弹窗才是顶部锚定） */
+  .confirm{align-items:center}
   .confirm .sheet{max-width:340px;text-align:center}
   .confirm .btns{display:flex;gap:10px;margin-top:16px}
   .confirm .btns button{flex:1;border-radius:999px;padding:11px;font-size:15px;cursor:pointer}
@@ -339,7 +353,8 @@ document.addEventListener("wheel", e => {
   if(overlayDepth > 0 && !e.target.closest(".sheet")) e.preventDefault();
 }, {passive:false});
 function openDetail(it){
-  const cats = CATEGORIES.filter(c => c !== "收藏" && c !== "全部");
+  const cats = [...new Set([...CATEGORIES.filter(c => c !== "收藏" && c !== "全部"),
+    ...Object.values(state.categories)])];
   $("detailSheet").innerHTML = `
     <button class="close" id="detailClose" aria-label="关闭">×</button>
     <h3>${esc(it.name)}</h3>
@@ -349,39 +364,53 @@ function openDetail(it){
     <div class="label">一句话调用方式（点一下复制）</div>
     <button class="invoke" id="invokeBtn">${esc(it.invokePhrase || "")}</button>
     <div class="label">分类（点小标签换分类）</div>
-    <div class="catchips">${cats.map(c =>
-      `<button class="cat ${itemCategory(it)===c?"active":""}" data-setcat="${esc(c)}">${esc(c)}</button>`).join("")}
-      <button class="cat" id="newCat">＋ 新建分类</button></div>
+    <button class="cattag" id="catTag">${esc(itemCategory(it))} ▾</button>
+    <div class="catpanel" id="catPanel">
+      <div class="catchips">${cats.map(c =>
+        `<button class="cat ${itemCategory(it)===c?"active":""}" data-setcat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+      <div class="newcatrow">
+        <input id="newCatInput" placeholder="新分类叫什么？">
+        <button id="newCatBtn">新建</button>
+      </div>
+    </div>
     <div class="label">个人备注</div>
     <div class="noterow">
       <input id="noteInput" placeholder="写点备注吧" value="${esc(state.notes[it.id] || "")}">
       <button id="noteSave">保存</button>
     </div>`;
+  const sheet = $("detailSheet");
+  sheet.style.marginTop = "0px"; sheet.style.maxHeight = "82vh";
   $("detailMask").classList.add("show");
+  /* 锁定弹窗顶部：打开时按当前高度算出居中位置并固定 margin-top。
+     之后展开/收起分类只改变弹窗高度、向下扩张，top 坐标不变；
+     max-height 保证底部不超出屏幕，太长时只滚弹窗内部。 */
+  const top = Math.max(16, Math.round((window.innerHeight - sheet.offsetHeight) / 2));
+  sheet.style.marginTop = top + "px";
+  sheet.style.maxHeight = (window.innerHeight - top - 16) + "px";
   pushOverlay();
   $("detailClose").onclick = () => closeTopOverlay(false);
   $("invokeBtn").onclick = async () => {
     try { await navigator.clipboard.writeText(it.invokePhrase || ""); toast("已复制，去发给 Muse 吧"); }
     catch(e){ toast("复制失败，长按选中复制"); }
   };
-  document.querySelectorAll("[data-setcat]").forEach(el => el.onclick = () => {
-    state.categories[it.id] = el.dataset.setcat; saveState(); render(); openDetailRefresh(it);
-  });
-  $("newCat").onclick = () => {
-    const name = prompt("新分类叫什么？");
-    if(name && name.trim()){
-      state.categories[it.id] = name.trim(); saveState(); render(); openDetailRefresh(it);
-    }
+  /* 点分类小标签展开/收起选择区：只切换面板显隐，不重绘弹窗、不动顶部位置 */
+  $("catTag").onclick = () => $("catPanel").classList.toggle("open");
+  const applyCategory = name => {
+    state.categories[it.id] = name; saveState(); render();
+    $("catTag").textContent = name + " ▾";
+    document.querySelectorAll("[data-setcat]").forEach(el =>
+      el.classList.toggle("active", el.dataset.setcat === name));
+    $("catPanel").classList.remove("open");   // 选完自动收起，顶部不动
+  };
+  document.querySelectorAll("[data-setcat]").forEach(el => el.onclick = () =>
+    applyCategory(el.dataset.setcat));
+  $("newCatBtn").onclick = () => {
+    const name = $("newCatInput").value.trim();
+    if(name) applyCategory(name);
   };
   $("noteSave").onclick = () => {
     state.notes[it.id] = $("noteInput").value; saveState(); toast("备注已保存 ✓");
   };
-}
-function openDetailRefresh(it){
-  // 详情已打开时只重绘内容，不重复压历史记录
-  const depth = overlayDepth;
-  openDetail(it);
-  overlayDepth = depth;
 }
 function confirmDialog(html, onYes){
   $("confirmSheet").innerHTML = `<p style="margin:0">${html}</p>
