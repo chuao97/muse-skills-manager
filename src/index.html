@@ -25,6 +25,12 @@
   .stat .num{font-size:26px;font-weight:700;color:var(--pink-deep);line-height:1.1}
   .stat .label{font-size:12px;color:var(--muted);margin-top:2px}
   .stat.active{outline:2px solid var(--pink)}
+  /* 分列切换：全部 / 自装（默认）/ 系统内置，选中樱花粉胶囊 */
+  .columns{display:flex;gap:4px;background:var(--card);border:1px solid var(--border);
+    border-radius:999px;padding:4px;margin-top:12px;box-shadow:var(--shadow)}
+  .column{flex:1;border:none;background:transparent;color:var(--muted);border-radius:999px;
+    padding:7px 4px;font-size:14px;cursor:pointer;white-space:nowrap}
+  .column.active{background:var(--pink-soft);color:var(--pink-deep);font-weight:600}
   /* 搜索行 */
   .searchrow{display:flex;gap:8px;margin:14px 0 10px;align-items:center}
   .searchrow input{flex:1;border:1px solid var(--border);border-radius:999px;
@@ -131,6 +137,7 @@
 <div class="pullhint" id="pullHint">松开更新</div>
 <div class="wrap">
   <div class="stats" id="stats"></div>
+  <div class="columns" id="columns"></div>
   <div class="searchrow">
     <input id="search" type="search" placeholder="搜技能、项目、任务…">
     <button class="refreshbtn" id="refreshBtn" title="刷新" aria-label="刷新">↻</button>
@@ -155,6 +162,7 @@ const LS_KEY = "muse-skills-manager-state-v1";
 let items = [], systemSkillCount = 0;
 let state = loadState();           // {favorite:{}, archived:{}, notes:{}, dismissed:{}, categories:{}}
 let statFilter = null;             // null | total | frequent | idle | duplicate
+let column = "self";               // 分列：all 全部 | self 自装（默认）| system 系统内置
 let category = "全部", query = "", showArchived = false;
 let savedScrollY = 0, overlayDepth = 0;
 
@@ -176,11 +184,32 @@ function itemCategory(it){ return state.categories[it.id] || it.category || "其
 function activeHints(it){
   return (it.hints || []).filter(h => !(state.dismissed[it.id] || []).includes(h.kind));
 }
+function inColumn(it){
+  // 分列只筛技能；项目/定时任务/规则/已归档每一档都保留
+  if(it.type !== "skill" || showArchived) return true;
+  if(column === "all") return true;
+  return column === "system" ? !!it.system : !it.system;
+}
 function visibleItems(){
-  return items.filter(it => !it.system && !!state.archived[it.id] === showArchived);
+  return items.filter(it => inColumn(it) && !!state.archived[it.id] === showArchived);
+}
+function columnCounts(){
+  const skills = items.filter(it => it.type === "skill" && !state.archived[it.id]);
+  const self = skills.filter(it => !it.system).length;
+  return {all: skills.length, self, system: skills.length - self};
+}
+function renderColumns(){
+  const c = columnCounts();
+  const defs = [["all","全部",c.all],["self","自装",c.self],["system","系统内置",c.system]];
+  $("columns").innerHTML = defs.map(([key,label,num]) =>
+    `<button class="column ${column===key?"active":""}" data-column="${key}">${label} ${num}</button>`).join("");
+  document.querySelectorAll("[data-column]").forEach(el => el.onclick = () => {
+    column = el.dataset.column; render();   // 只筛下方列表，顶部四数字不变
+  });
 }
 function stats(){
-  const skills = items.filter(it => it.type === "skill" && !it.system && !state.archived[it.id]);
+  // 顶部四数字恒按全部口径（自装+系统），不随分列切换变化
+  const skills = items.filter(it => it.type === "skill" && !state.archived[it.id]);
   return {
     total: skills.length,
     frequent: skills.filter(it => it.group === "frequent").length,
@@ -248,7 +277,7 @@ function cardHtml(it){
     <div class="tags">
       <span class="tag">${esc(itemCategory(it))}</span>
       ${fmtSize(it.sizeBytes) ? `<span class="tag plain">${fmtSize(it.sizeBytes)}</span>` : ""}
-      ${it.system ? `<span class="tag plain">系统自带</span>` : ""}
+      ${it.system ? `<span class="tag plain">系统内置</span>` : ""}
     </div>
     ${it.evidence ? `<div class="evidence">${esc(it.evidence)}</div>` : ""}
     ${it.suggestion ? `<div class="suggest"><b>建议：</b>${esc(it.suggestion)}</div>` : ""}
@@ -256,7 +285,7 @@ function cardHtml(it){
   </div>`;
 }
 function render(){
-  renderStats(); renderCats();
+  renderStats(); renderColumns(); renderCats();
   const list = visibleItems().filter(matches);
   let html = "";
   if(showArchived){
@@ -280,7 +309,7 @@ function render(){
   $("list").innerHTML = html;
   $("archivedToggle").textContent = showArchived ? "返回列表" : "已归档";
   $("foot").innerHTML =
-    `系统自带技能 ${systemSkillCount} 个（不计入上面数字）<br>文件大小只粗估上下文占用，不等于 Token 消耗`;
+    `顶部数字按全部技能（自装+系统内置）计算，分列切换只筛下方列表<br>文件大小只粗估上下文占用，不等于 Token 消耗`;
   bindCards();
 }
 function bindCards(){
@@ -303,9 +332,9 @@ function bindCards(){
   document.querySelectorAll("[data-delete]").forEach(el => el.onclick = e => {
     e.stopPropagation();
     const it = items.find(i => i.id === el.dataset.delete);
-    const warn = it.type === "skill"
-      ? `真正删除技能「${it.name}」的整个文件夹？<br>删了不能恢复。系统技能不会动。`
-      : `删除「${it.name}」的记录？<br>只删这个空间的记录，不动原文件。`;
+    const warn = it.type === "skill" && !it.system
+      ? `真正删除技能「${it.name}」的整个文件夹？<br>删了不能恢复。`
+      : `删除「${it.name}」的记录？<br>只删这个空间的记录，不动原文件${it.system ? "，系统文件不会动" : ""}。`;
     confirmDialog(warn, () => {
       items = items.filter(i => i.id !== it.id);
       delete state.archived[it.id]; saveState(); render();
