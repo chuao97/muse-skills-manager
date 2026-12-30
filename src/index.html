@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Muse 技能与项目管理中心</title>
+<style>
+  :root{
+    --bg:#fff6f3; --card:#ffffff; --ink:#3d2c33; --muted:#9a7b86;
+    --pink:#f06ba8; --pink-soft:#ffe3ef; --pink-deep:#d94f8f;
+    --border:#f6d9e4; --shadow:0 6px 24px rgba(217,79,143,.10);
+    --hint-bg:#fff3e0; --hint-ink:#9a5b13;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{color-scheme:light}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  body.locked{overflow:hidden}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 14px 60px}
+  /* 顶部四数字 */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:16px;
+    padding:12px 4px;text-align:center;cursor:pointer;box-shadow:var(--shadow)}
+  .stat .num{font-size:26px;font-weight:700;color:var(--pink-deep);line-height:1.1}
+  .stat .label{font-size:12px;color:var(--muted);margin-top:2px}
+  .stat.active{outline:2px solid var(--pink)}
+  /* 搜索行 */
+  .searchrow{display:flex;gap:8px;margin:14px 0 10px;align-items:center}
+  .searchrow input{flex:1;border:1px solid var(--border);border-radius:999px;
+    padding:10px 16px;font-size:15px;background:var(--card);color:var(--ink);outline:none}
+  .refreshbtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);
+    background:var(--card);color:var(--pink-deep);font-size:19px;cursor:pointer;flex:none}
+  /* 分类行：一小条横滑 */
+  .cats{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+  .cats::-webkit-scrollbar{display:none}
+  .cat{flex:none;border:1px solid var(--border);background:var(--card);color:var(--muted);
+    border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer}
+  .cat.active{background:var(--pink-soft);color:var(--pink-deep);border-color:var(--pink)}
+  /* 分组与卡片 */
+  h2.group{font-size:15px;color:var(--muted);margin:20px 2px 8px;font-weight:600}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:18px;
+    padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer;position:relative}
+  .card h3{margin:0 64px 6px 0;font-size:16px;word-break:break-all}
+  .card p{margin:0 0 8px;color:#6b4a56;font-size:14px;line-height:1.55}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{background:var(--pink-soft);color:var(--pink-deep);border-radius:999px;
+    padding:2px 10px;font-size:12px}
+  .tag.plain{background:#f7ecef;color:var(--muted)}
+  .evidence{margin-top:8px;background:#fdf1f5;border-radius:12px;padding:8px 12px;
+    font-size:13px;color:#7a5563;line-height:1.5}
+  .suggest{margin-top:8px;font-size:14px}
+  .suggest b{color:#1d9e75;font-weight:600}
+  .cardbtns{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+  .iconbtn{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);
+    background:var(--card);cursor:pointer;font-size:16px;color:#c9a3b2;line-height:1}
+  .iconbtn.fav{color:#f5b301}
+  .hint{display:inline-flex;align-items:center;gap:6px;background:var(--hint-bg);
+    color:var(--hint-ink);border-radius:999px;padding:3px 6px 3px 12px;font-size:12px;margin-top:8px}
+  .hint button{border:none;background:transparent;color:var(--hint-ink);cursor:pointer;
+    font-size:14px;padding:0 4px;line-height:1}
+  .empty{text-align:center;color:var(--muted);padding:40px 0;font-size:14px}
+  .foot{margin-top:28px;text-align:center;color:var(--muted);font-size:12px;line-height:1.7}
+  /* 刷新小窗 */
+  .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-8px);
+    background:var(--card);color:var(--ink);border:1px solid var(--border);
+    border-radius:999px;padding:8px 18px;font-size:14px;box-shadow:var(--shadow);
+    opacity:0;pointer-events:none;transition:.25s;z-index:60}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* 回顶部箭头：右侧约52%高度，标准箭头无圆圈 */
+  .totop{position:fixed;right:10px;top:52%;z-index:50;border:none;background:transparent;
+    color:var(--pink);font-size:34px;cursor:pointer;padding:10px;display:none;
+    text-shadow:0 2px 8px rgba(217,79,143,.35);line-height:1}
+  .totop.show{display:block}
+  /* 详情弹窗：居中悬浮 */
+  .mask{position:fixed;inset:0;background:rgba(61,44,51,.38);z-index:70;
+    display:none;align-items:center;justify-content:center;padding:20px}
+  .mask.show{display:flex}
+  .sheet{background:var(--card);border-radius:22px;max-width:440px;width:100%;
+    max-height:82vh;overflow-y:auto;padding:20px;position:relative;box-shadow:0 18px 50px rgba(61,44,51,.25)}
+  .sheet h3{margin:0 30px 8px 0;font-size:17px;word-break:break-all}
+  .sheet .close{position:absolute;top:12px;right:12px;border:none;background:transparent;
+    font-size:18px;color:var(--muted);cursor:pointer;padding:6px}
+  .sheet p{font-size:14px;line-height:1.6;color:#6b4a56;margin:0 0 10px}
+  .invoke{background:var(--pink-soft);color:var(--pink-deep);border:none;border-radius:14px;
+    width:100%;padding:11px 14px;font-size:14px;cursor:pointer;text-align:left;line-height:1.5}
+  .sheet .label{font-size:12px;color:var(--muted);margin:14px 0 6px}
+  .noterow{display:flex;gap:8px}
+  .noterow input{flex:1;border:1px solid var(--border);border-radius:999px;
+    padding:8px 14px;font-size:14px;outline:none;color:var(--ink);background:#fff}
+  .noterow button{border:none;background:var(--pink);color:#fff;border-radius:999px;
+    padding:8px 16px;font-size:14px;cursor:pointer}
+  .catchips{display:flex;flex-wrap:wrap;gap:6px}
+  /* 确认框 */
+  .confirm .sheet{max-width:340px;text-align:center}
+  .confirm .btns{display:flex;gap:10px;margin-top:16px}
+  .confirm .btns button{flex:1;border-radius:999px;padding:11px;font-size:15px;cursor:pointer}
+  .btn-cancel{border:1px solid var(--border);background:var(--card);color:var(--ink)}
+  .btn-danger{border:none;background:#e5484d;color:#fff}
+  .archivedbar{margin-top:24px;text-align:center}
+  .archivedbar button{border:1px solid var(--border);background:var(--card);
+    color:var(--muted);border-radius:999px;padding:8px 20px;font-size:14px;cursor:pointer}
+  .restorebtn{border:1px solid var(--pink);background:var(--card);color:var(--pink-deep);
+    border-radius:999px;padding:5px 14px;font-size:13px;cursor:pointer;margin-right:8px}
+  .deletebtn{border:1px solid #e5484d;background:var(--card);color:#e5484d;
+    border-radius:999px;padding:5px 14px;font-size:13px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stats" id="stats"></div>
+  <div class="searchrow">
+    <input id="search" type="search" placeholder="搜技能、项目、任务…">
+    <button class="refreshbtn" id="refreshBtn" title="刷新" aria-label="刷新">↻</button>
+  </div>
+  <div class="cats" id="cats"></div>
+  <div id="list"></div>
+  <div class="archivedbar"><button id="archivedToggle">已归档</button></div>
+  <div class="foot" id="foot"></div>
+</div>
+<button class="totop" id="toTop" aria-label="回到顶部">↑</button>
+<div class="toast" id="toast"></div>
+<div class="mask" id="detailMask"><div class="sheet" id="detailSheet"></div></div>
+<div class="mask confirm" id="confirmMask"><div class="sheet" id="confirmSheet"></div></div>
+<script>
+"use strict";
+const CATEGORIES = ["收藏","全部","商业运营","健康与财务","编程开发","办公效率","生活服务",
+  "自动化与系统","视频与音频","信息搜索","AI创作与内容","自动化","视频制作","其他"];
+const GROUP_LABEL = {frequent:"常用", occasional:"偶尔用", idle:"闲置"};
+const TYPE_LABEL = {project:"项目", cron:"定时任务", rule:"全局规则"};
+const LS_KEY = "muse-skills-manager-state-v1";
+
+let items = [], systemSkillCount = 0;
+let state = loadState();           // {favorite:{}, archived:{}, notes:{}, dismissed:{}, categories:{}}
+let statFilter = null;             // null | total | frequent | idle | duplicate
+let category = "全部", query = "", showArchived = false;
+let savedScrollY = 0, overlayDepth = 0;
+
+function loadState(){
+  try { return Object.assign({favorite:{},archived:{},notes:{},dismissed:{},categories:{}},
+    JSON.parse(localStorage.getItem(LS_KEY) || "{}")); }
+  catch(e){ return {favorite:{},archived:{},notes:{},dismissed:{},categories:{}}; }
+}
+function saveState(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function fmtSize(n){
+  if(!n) return "";
+  if(n >= 1048576) return "约 " + (n/1048576).toFixed(1) + " MB";
+  return "约 " + (n/1024).toFixed(1) + " KB";
+}
+function itemCategory(it){ return state.categories[it.id] || it.category || "其他"; }
+function activeHints(it){
+  return (it.hints || []).filter(h => !(state.dismissed[it.id] || []).includes(h.kind));
+}
+function visibleItems(){
+  return items.filter(it => !it.system && !!state.archived[it.id] === showArchived);
+}
+function stats(){
+  const skills = items.filter(it => it.type === "skill" && !it.system && !state.archived[it.id]);
+  return {
+    total: skills.length,
+    frequent: skills.filter(it => it.group === "frequent").length,
+    idle: skills.filter(it => it.group === "idle" &&
+      !(state.dismissed[it.id] || []).includes("idle")).length,
+    duplicate: skills.filter(it => activeHints(it).some(h => h.kind === "duplicate")).length
+  };
+}
+function renderStats(){
+  const s = stats();
+  const defs = [["total","技能总数",s.total],["frequent","常用",s.frequent],
+    ["idle","闲置",s.idle],["duplicate","疑似重复",s.duplicate]];
+  $("stats").innerHTML = defs.map(([key,label,num]) =>
+    `<div class="stat ${statFilter===key?"active":""}" data-stat="${key}">
+       <div class="num">${num}</div><div class="label">${label}</div></div>`).join("");
+  document.querySelectorAll("[data-stat]").forEach(el => el.onclick = () => {
+    const key = el.dataset.stat;
+    statFilter = statFilter === key ? null : key;
+    showArchived = false; render();
+    if(statFilter === "duplicate"){
+      const first = document.querySelector(".hint");
+      if(first) first.scrollIntoView({behavior:"smooth", block:"center"});
+    }
+  });
+}
+function renderCats(){
+  const present = new Set(visibleItems().map(itemCategory));
+  const cats = CATEGORIES.filter(c =>
+    c === "全部" || c === "收藏" || present.has(c) ||
+    Object.values(state.categories).includes(c));
+  $("cats").innerHTML = cats.map(c =>
+    `<button class="cat ${category===c?"active":""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("");
+  document.querySelectorAll("[data-cat]").forEach(el => el.onclick = () => {
+    category = el.dataset.cat; render();
+  });
+}
+function matches(it){
+  if(category === "收藏" && !state.favorite[it.id]) return false;
+  if(category !== "全部" && category !== "收藏" && itemCategory(it) !== category) return false;
+  if(statFilter === "total" && it.type !== "skill") return false;
+  if(statFilter === "frequent" && !(it.type === "skill" && it.group === "frequent")) return false;
+  if(statFilter === "idle" && !(it.type === "skill" && it.group === "idle" &&
+      !(state.dismissed[it.id] || []).includes("idle"))) return false;
+  if(statFilter === "duplicate" && !activeHints(it).some(h => h.kind === "duplicate")) return false;
+  if(query && !(it.name + it.intro).toLowerCase().includes(query)) return false;
+  return true;
+}
+function cardHtml(it){
+  const hints = activeHints(it).map(h =>
+    `<span class="hint">⚠️ ${esc(h.text)}${h.reason ? "：" + esc(h.reason) : ""}
+       <button data-dismiss="${esc(it.id)}:${esc(h.kind)}" aria-label="去掉提示">×</button></span>`).join(" ");
+  const actions = showArchived
+    ? `<div style="margin-top:10px">
+         <button class="restorebtn" data-restore="${esc(it.id)}">恢复</button>
+         <button class="deletebtn" data-delete="${esc(it.id)}">删除</button></div>`
+    : `<div class="cardbtns">
+         <button class="iconbtn ${state.favorite[it.id] ? "fav" : ""}" data-fav="${esc(it.id)}"
+           aria-label="收藏">${state.favorite[it.id] ? "★" : "☆"}</button>
+         <button class="iconbtn" data-remove="${esc(it.id)}" aria-label="移除">🗑</button>
+       </div>`;
+  return `<div class="card" data-open="${esc(it.id)}">
+    ${actions}
+    <h3>${esc(it.name)}</h3>
+    <p>${esc(it.intro)}</p>
+    <div class="tags">
+      <span class="tag">${esc(itemCategory(it))}</span>
+      ${fmtSize(it.sizeBytes) ? `<span class="tag plain">${fmtSize(it.sizeBytes)}</span>` : ""}
+      ${it.system ? `<span class="tag plain">系统自带</span>` : ""}
+    </div>
+    ${it.evidence ? `<div class="evidence">${esc(it.evidence)}</div>` : ""}
+    ${it.suggestion ? `<div class="suggest"><b>建议：</b>${esc(it.suggestion)}</div>` : ""}
+    ${hints ? `<div>${hints}</div>` : ""}
+  </div>`;
+}
+function render(){
+  renderStats(); renderCats();
+  const list = visibleItems().filter(matches);
+  let html = "";
+  if(showArchived){
+    html = list.length ? list.map(cardHtml).join("") : `<div class="empty">已归档是空的</div>`;
+  } else if(statFilter){
+    html = list.length ? list.map(cardHtml).join("")
+      : `<div class="empty">没有符合的了</div>`;
+  } else {
+    for(const g of ["frequent","occasional","idle"]){
+      const part = list.filter(it => it.type === "skill" && it.group === g);
+      if(part.length) html += `<h2 class="group">${GROUP_LABEL[g]} ${part.length} 个</h2>` +
+        part.map(cardHtml).join("");
+    }
+    for(const t of ["project","cron","rule"]){
+      const part = list.filter(it => it.type === t);
+      if(part.length) html += `<h2 class="group">${TYPE_LABEL[t]} ${part.length} 个</h2>` +
+        part.map(cardHtml).join("");
+    }
+    if(!html) html = `<div class="empty">没有找到</div>`;
+  }
+  $("list").innerHTML = html;
+  $("archivedToggle").textContent = showArchived ? "返回列表" : "已归档";
+  $("foot").innerHTML =
+    `系统自带技能 ${systemSkillCount} 个（不计入上面数字）<br>文件大小只粗估上下文占用，不等于 Token 消耗`;
+  bindCards();
+}
+function bindCards(){
+  document.querySelectorAll("[data-fav]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const id = el.dataset.fav;
+    state.favorite[id] = !state.favorite[id]; saveState(); render();
+  });
+  document.querySelectorAll("[data-remove]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const it = items.find(i => i.id === el.dataset.remove);
+    confirmDialog(`把「${it.name}」移到已归档？<br>不删原文件，随时能恢复。`, () => {
+      state.archived[it.id] = true; saveState(); render();
+    });
+  });
+  document.querySelectorAll("[data-restore]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    delete state.archived[el.dataset.restore]; saveState(); render();
+  });
+  document.querySelectorAll("[data-delete]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const it = items.find(i => i.id === el.dataset.delete);
+    const warn = it.type === "skill"
+      ? `真正删除技能「${it.name}」的整个文件夹？<br>删了不能恢复。系统技能不会动。`
+      : `删除「${it.name}」的记录？<br>只删这个空间的记录，不动原文件。`;
+    confirmDialog(warn, () => {
+      items = items.filter(i => i.id !== it.id);
+      delete state.archived[it.id]; saveState(); render();
+      toast("已删除");
+    });
+  });
+  document.querySelectorAll("[data-dismiss]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const [id, kind] = el.dataset.dismiss.split(":");
+    (state.dismissed[id] = state.dismissed[id] || []).push(kind);
+    saveState(); render();
+  });
+  document.querySelectorAll("[data-open]").forEach(el => el.onclick = () => {
+    const it = items.find(i => i.id === el.dataset.open);
+    if(it) openDetail(it);
+  });
+}
+/* 弹窗：居中悬浮、背景锁滚动、返回键只关弹窗 */
+function pushOverlay(){
+  if(overlayDepth === 0){ savedScrollY = window.scrollY; document.body.classList.add("locked"); }
+  overlayDepth++;
+  history.pushState({overlay: overlayDepth}, "");
+}
+function popOverlay(){
+  overlayDepth = Math.max(0, overlayDepth - 1);
+  if(overlayDepth === 0){
+    document.body.classList.remove("locked");
+    window.scrollTo(0, savedScrollY);
+  }
+}
+function closeTopOverlay(fromBack){
+  if($("confirmMask").classList.contains("show")) $("confirmMask").classList.remove("show");
+  else if($("detailMask").classList.contains("show")) $("detailMask").classList.remove("show");
+  else return;
+  popOverlay();
+  if(!fromBack) history.back();
+}
+window.addEventListener("popstate", () => {
+  if(overlayDepth > 0) closeTopOverlay(true);
+});
+function openDetail(it){
+  const cats = CATEGORIES.filter(c => c !== "收藏" && c !== "全部");
+  $("detailSheet").innerHTML = `
+    <button class="close" id="detailClose" aria-label="关闭">×</button>
+    <h3>${esc(it.name)}</h3>
+    <p>${esc(it.intro)}</p>
+    ${it.evidence ? `<div class="evidence">${esc(it.evidence)}</div>` : ""}
+    ${it.suggestion ? `<div class="suggest"><b>建议：</b>${esc(it.suggestion)}</div>` : ""}
+    <div class="label">一句话调用方式（点一下复制）</div>
+    <button class="invoke" id="invokeBtn">${esc(it.invokePhrase || "")}</button>
+    <div class="label">分类（点小标签换分类）</div>
+    <div class="catchips">${cats.map(c =>
+      `<button class="cat ${itemCategory(it)===c?"active":""}" data-setcat="${esc(c)}">${esc(c)}</button>`).join("")}
+      <button class="cat" id="newCat">＋ 新建分类</button></div>
+    <div class="label">个人备注</div>
+    <div class="noterow">
+      <input id="noteInput" placeholder="写点备注吧" value="${esc(state.notes[it.id] || "")}">
+      <button id="noteSave">保存</button>
+    </div>`;
+  $("detailMask").classList.add("show");
+  pushOverlay();
+  $("detailClose").onclick = () => closeTopOverlay(false);
+  $("invokeBtn").onclick = async () => {
+    try { await navigator.clipboard.writeText(it.invokePhrase || ""); toast("已复制，去发给 Muse 吧"); }
+    catch(e){ toast("复制失败，长按选中复制"); }
+  };
+  document.querySelectorAll("[data-setcat]").forEach(el => el.onclick = () => {
+    state.categories[it.id] = el.dataset.setcat; saveState(); render(); openDetailRefresh(it);
+  });
+  $("newCat").onclick = () => {
+    const name = prompt("新分类叫什么？");
+    if(name && name.trim()){
+      state.categories[it.id] = name.trim(); saveState(); render(); openDetailRefresh(it);
+    }
+  };
+  $("noteSave").onclick = () => {
+    state.notes[it.id] = $("noteInput").value; saveState(); toast("备注已保存 ✓");
+  };
+}
+function openDetailRefresh(it){
+  // 详情已打开时只重绘内容，不重复压历史记录
+  const depth = overlayDepth;
+  openDetail(it);
+  overlayDepth = depth;
+}
+function confirmDialog(html, onYes){
+  $("confirmSheet").innerHTML = `<p style="margin:0">${html}</p>
+    <div class="btns">
+      <button class="btn-cancel" id="confirmNo">取消</button>
+      <button class="btn-danger" id="confirmYes">确认</button>
+    </div>`;
+  $("confirmMask").classList.add("show");
+  pushOverlay();
+  $("confirmNo").onclick = () => closeTopOverlay(false);
+  $("confirmYes").onclick = () => { closeTopOverlay(false); onYes(); };
+}
+$("detailMask").addEventListener("click", e => {
+  if(e.target === $("detailMask")) closeTopOverlay(false);
+});
+$("confirmMask").addEventListener("click", e => {
+  if(e.target === $("confirmMask")) closeTopOverlay(false);
+});
+let toastTimer = null;
+function toast(msg){
+  const el = $("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+}
+/* 刷新：重读 data.json（部署到 Muse 时换成跑盘点脚本的动作） */
+async function loadData(){
+  const res = await fetch("data.json", {cache:"no-store"});
+  if(!res.ok) throw new Error("no data");
+  const data = await res.json();
+  items = data.items || [];
+  systemSkillCount = data.systemSkillCount || 0;
+}
+async function refresh(){
+  const start = performance.now();
+  try { await loadData(); } catch(e){ /* 没有 data.json 时保留现有列表 */ }
+  render();
+  toast(`已刷新，用时${((performance.now()-start)/1000).toFixed(1)}秒`);
+}
+$("refreshBtn").onclick = refresh;
+$("search").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); render(); });
+$("archivedToggle").onclick = () => { showArchived = !showArchived; statFilter = null; render(); };
+/* 下拉刷新（手机） */
+let touchStartY = null;
+document.addEventListener("touchstart", e => {
+  touchStartY = window.scrollY === 0 ? e.touches[0].clientY : null;
+}, {passive:true});
+document.addEventListener("touchend", e => {
+  if(touchStartY !== null && overlayDepth === 0 &&
+     e.changedTouches[0].clientY - touchStartY > 80) refresh();
+  touchStartY = null;
+}, {passive:true});
+/* 回顶部箭头：往下翻一页后出现 */
+window.addEventListener("scroll", () => {
+  $("toTop").classList.toggle("show", window.scrollY > window.innerHeight);
+}, {passive:true});
+$("toTop").onclick = () => window.scrollTo({top:0, behavior:"smooth"});
+/* 打开页面：只读一次数据渲染，不自动刷新、不闪屏 */
+(async () => {
+  try { await loadData(); }
+  catch(e){
+    try {
+      const res = await fetch("data.example.json");
+      const data = await res.json();
+      items = data.items || []; systemSkillCount = data.systemSkillCount || 0;
+    } catch(e2){ items = []; }
+  }
+  render();
+})();
+</script>
+</body>
+</html>

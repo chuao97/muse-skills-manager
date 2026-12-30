@@ -1,0 +1,19 @@
+# 真实盘点数据（只留在自己环境里，绝不提交）
+data.json
+src/data.json
+*.local.json
+
+# 密钥与凭据
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*token*
+credentials*
+
+# 系统与编辑器
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
